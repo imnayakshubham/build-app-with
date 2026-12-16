@@ -4,7 +4,7 @@
 
 import path from 'path';
 import fs from 'fs-extra';
-import { logger } from '../core/logger.js';
+import { logger } from '#src/core/logger.js';
 
 /**
  * Validate and sanitize a project name for safe filesystem operations

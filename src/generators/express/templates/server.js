@@ -2,7 +2,7 @@
  * Generate server.js file
  */
 
-import { DATABASES } from '../../../types/index.js';
+import { DATABASES } from '#src/types/index.js';
 
 export function generateServerJs(projectPath, answers) {
   let content = `import app from './app.js';

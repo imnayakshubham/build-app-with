@@ -3,7 +3,7 @@
  * Follows Single Responsibility Principle
  */
 
-import { VITE_PRESETS, PRESET_FEATURES } from '../constants/vite-features.js';
+import { VITE_PRESETS, PRESET_FEATURES } from '#src/constants/vite-features.js';
 
 /**
  * Merges preset defaults with user selections

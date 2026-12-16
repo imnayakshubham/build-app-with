@@ -4,7 +4,7 @@
 
 import chalk from 'chalk';
 import ora from 'ora';
-import { sanitizeSensitiveData } from '../utils/security.js';
+import { sanitizeSensitiveData } from '#src/utils/security.js';
 
 class Logger {
     constructor() {

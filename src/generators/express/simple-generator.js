@@ -4,9 +4,9 @@
 
 import fs from 'fs-extra';
 import path from 'path';
-import { logger } from '../../core/logger.js';
-import { generateCreditsSection } from '../../utils/credits.js';
-import { generateJwtSecret } from '../../utils/security.js';
+import { logger } from '#src/core/logger.js';
+import { generateCreditsSection } from '#src/utils/credits.js';
+import { generateJwtSecret } from '#src/utils/security.js';
 
 export async function generateSimpleExpressProject(projectPath, answers) {
   try {

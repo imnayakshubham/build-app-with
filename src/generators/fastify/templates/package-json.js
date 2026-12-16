@@ -2,7 +2,7 @@
  * Generate package.json for Fastify project
  */
 
-import { DATABASES, AUTH_STRATEGIES } from '../../../types/index.js';
+import { DATABASES, AUTH_STRATEGIES } from '#src/types/index.js';
 
 export function generatePackageJson(answers) {
     const basePackage = {

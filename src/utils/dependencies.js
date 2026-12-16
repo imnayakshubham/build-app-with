@@ -1,5 +1,5 @@
 import { execa } from 'execa';
-import { logger } from '../core/logger.js';
+import { logger } from '#src/core/logger.js';
 import { secureExec } from './secure-exec.js';
 
 export async function installDependencies(projectPath, answers) {

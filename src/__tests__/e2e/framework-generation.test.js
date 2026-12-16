@@ -6,10 +6,10 @@
 import fs from 'fs-extra';
 import path from 'path';
 import { execa } from 'execa';
-import { generateViteProject } from '../../generators/vite/vite-project-generator.js';
-import { generateExpressApp } from '../../generators/express/index.js';
-import { generateFastifyApp } from '../../generators/fastify/index.js';
-import { generateNextJSProject } from '../../generators/nextjs/nextjs-project-generator.js';
+import { generateViteProject } from '#src/generators/vite/vite-project-generator.js';
+import { generateExpressApp } from '#src/generators/express/index.js';
+import { generateFastifyApp } from '#src/generators/fastify/index.js';
+import { generateNextJSProject } from '#src/generators/nextjs/nextjs-project-generator.js';
 
 describe('Framework Generation E2E Tests', () => {
   let tempDir;

@@ -7,6 +7,9 @@
   "bin": {
     "build-app-with": "bin/build-app-with.js"
   },
+  "imports": {
+    "#src/*": "./src/*"
+  },
   "scripts": {
     "start": "node ./bin/cli.js",
     "dev": "node ./bin/cli.js",
@@ -19,6 +22,7 @@
     "build": "webpack --mode production",
     "prepublishOnly": "npm run build && npm run test:core && npm run lint",
     "test:core": "jest --testPathPattern=core",
+    "check:drift": "node scripts/check-version-drift.js",
     "version:patch": "npm version patch && npm publish",
     "version:minor": "npm version minor && npm publish",
     "version:major": "npm version major && npm publish",
@@ -71,8 +75,8 @@
     "webpack-node-externals": "^3.0.0"
   },
   "engines": {
-    "node": ">=18.0.0",
-    "npm": ">=8.0.0"
+    "node": ">=20.19.0",
+    "npm": ">=10.0.0"
   },
   "files": [
     "bin/",

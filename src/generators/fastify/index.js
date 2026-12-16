@@ -5,12 +5,12 @@
 import fs from 'fs-extra';
 import path from 'path';
 import inquirer from 'inquirer';
-import { logger } from '../../core/logger.js';
-import { handleError, validateProjectName, validateFramework } from '../../core/error-handler.js';
-import { packageManager } from '../../core/package-manager.js';
+import { logger } from '#src/core/logger.js';
+import { handleError, validateProjectName, validateFramework } from '#src/core/error-handler.js';
+import { packageManager } from '#src/core/package-manager.js';
 import { generateFastifyProject } from './project-generator.js';
 import { getFastifyPrompts } from './prompts.js';
-import { FRAMEWORKS } from '../../types/index.js';
+import { FRAMEWORKS } from '#src/types/index.js';
 
 export async function generateFastifyApp(projectPath, rawAnswers) {
     try {

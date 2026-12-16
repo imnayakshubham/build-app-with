@@ -2,7 +2,7 @@
  * Generate Fastify models template
  */
 
-import { DATABASES } from '../../../types/index.js';
+import { DATABASES } from '#src/types/index.js';
 
 export function generateModels(projectPath, answers) {
     if (answers.database === DATABASES.MONGODB) {

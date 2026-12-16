@@ -5,10 +5,10 @@
 
 import fs from 'fs-extra';
 import path from 'path';
-import { validateProjectName, validateFramework } from '../../core/error-handler.js';
-import { generateViteProject } from '../../generators/vite/vite-project-generator.js';
-import { generateExpressApp } from '../../generators/express/index.js';
-import { generateFastifyApp } from '../../generators/fastify/index.js';
+import { validateProjectName, validateFramework } from '#src/core/error-handler.js';
+import { generateViteProject } from '#src/generators/vite/vite-project-generator.js';
+import { generateExpressApp } from '#src/generators/express/index.js';
+import { generateFastifyApp } from '#src/generators/fastify/index.js';
 
 // Mock inquirer to simulate user input
 jest.mock('inquirer', () => ({

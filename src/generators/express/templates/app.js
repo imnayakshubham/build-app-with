@@ -2,7 +2,7 @@
  * Generate main Express app.js file
  */
 
-import { FEATURES, DATABASES } from '../../../types/index.js';
+import { FEATURES, DATABASES } from '#src/types/index.js';
 
 export function generateAppJs(projectPath, answers) {
     const isTypeScript = answers.typescript !== false;

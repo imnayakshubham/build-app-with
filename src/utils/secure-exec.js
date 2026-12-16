@@ -3,7 +3,8 @@
  */
 
 import { execa } from 'execa';
-import { logger } from '../core/logger.js';
+import { logger } from '#src/core/logger.js';
+import { SCAFFOLDERS } from '#src/registry/versions.js';
 import { sanitizeSensitiveData } from './security.js';
 
 /**
@@ -11,7 +12,7 @@ import { sanitizeSensitiveData } from './security.js';
  */
 const ALLOWED_COMMANDS = {
     npm: {
-        allowedCommands: ['install', 'list', 'view', 'version'],
+        allowedCommands: ['install', 'uninstall', 'ci', 'list', 'view', 'version'],
         allowedFlags: [
             '--save-dev',
             '--global',
@@ -20,9 +21,18 @@ const ALLOWED_COMMANDS = {
             '--production',
             '--no-audit',
             '--no-fund',
+            '--ignore-scripts',
             '--silent',
             '--quiet'
         ]
+    },
+    bun: {
+        allowedCommands: ['install', 'add', 'remove', 'info', 'pm'],
+        allowedFlags: ['--dev', '--global', '--production', '--silent']
+    },
+    git: {
+        allowedCommands: ['init', 'add', 'commit', 'checkout'],
+        allowedFlags: ['--quiet', '--initial-branch', '-m', '-A', '--no-verify']
     },
     yarn: {
         allowedCommands: ['install', 'add', 'remove', 'info', 'list'],
@@ -46,14 +56,10 @@ const ALLOWED_COMMANDS = {
         ]
     },
     npx: {
-        allowedCommands: [
-            'create-next-app@latest',
-            'create-next-app',
-            'create-vite@latest',
-            'create-vite',
-            'create-rsbuild@latest',
-            'create-rsbuild'
-        ],
+        // Scaffolder specs are matched by pattern rather than a literal list so
+        // that exact pins (create-vite@9.1.2) are accepted alongside @latest.
+        // See SCAFFOLDER_SPEC below.
+        allowedCommands: [],
         allowedFlags: [
             '--version', '--help',
             // Next.js creation flags
@@ -69,6 +75,27 @@ const ALLOWED_COMMANDS = {
         allowedFlags: ['--version', '--help']
     }
 };
+
+/**
+ * Scaffolders we are allowed to invoke through npx, and the package spec forms
+ * we accept: bare, @latest, or an exact version pin.
+ *
+ * Pinning matters: create-vite v9.0.0 removed the `react-swc` templates, so an
+ * unpinned scaffolder can silently invalidate arguments we built for it.
+ */
+const ALLOWED_SCAFFOLDERS = ['create-vite', 'create-next-app', 'create-rsbuild', 'fastify-cli'];
+const SCAFFOLDER_SPEC = new RegExp(
+    `^(${ALLOWED_SCAFFOLDERS.join('|')})(@latest|@\\d+\\.\\d+\\.\\d+)?$`
+);
+
+/**
+ * @param {string} spec e.g. 'create-vite@9.1.2'
+ * @returns {string|null} the scaffolder name, or null if not allowed
+ */
+function scaffolderFromSpec(spec) {
+    const match = SCAFFOLDER_SPEC.exec(spec);
+    return match ? match[1] : null;
+}
 
 /**
  * Validate package name format to prevent injection
@@ -101,8 +128,7 @@ export function validatePackageName(packageName) {
         /[;&|`$(){}[\]<>]/,    // Shell metacharacters
         /\s/,                  // Whitespace
         /\.\./,                // Directory traversal
-        /^-/,                  // Starts with dash (could be interpreted as flag)
-        /__proto__|prototype|constructor/i // Prototype pollution attempts
+        /^-/                   // Starts with dash (could be interpreted as flag)
     ];
 
     for (const pattern of maliciousPatterns) {
@@ -111,7 +137,29 @@ export function validatePackageName(packageName) {
         }
     }
 
+    // Prototype pollution: match the unscoped name exactly rather than as a
+    // substring, so legitimate packages (e.g. "constructor-tools") still pass.
+    const unscoped = packageName.includes('/') ? packageName.split('/').pop() : packageName;
+    if (/^(__proto__|constructor|prototype)$/i.test(unscoped)) {
+        return false;
+    }
+
     return true;
+}
+
+/**
+ * Split an npm package spec into [name, version].
+ *
+ * The `lastIndexOf` + `index > 0` guard is what makes scoped packages work:
+ * in "@clerk/nextjs" the only "@" is at index 0, so the whole string is the
+ * name. A naive split('@')[0] returns "" here and fails validation.
+ *
+ * @param {string} spec e.g. 'react@^19.0.0', '@clerk/nextjs', '@scope/pkg@1.2.3'
+ * @returns {[string, string]} [name, version] — version is '' when absent
+ */
+export function splitPackageSpec(spec) {
+    const index = spec.lastIndexOf('@');
+    return index > 0 ? [spec.slice(0, index), spec.slice(index + 1)] : [spec, ''];
 }
 
 /**
@@ -129,28 +177,18 @@ export function validateCommandArgs(command, args) {
 
     // Special handling for npx commands
     if (command === 'npx' && args.length > 0) {
-        const [npxCommand] = args;
+        // `-y` tells npx to install the scaffolder without prompting, which is
+        // required for non-interactive runs. Skip it to find the package spec.
+        const specIndex = args[0] === '-y' ? 1 : 0;
+        const spec = args[specIndex];
+        const scaffolder = spec ? scaffolderFromSpec(spec) : null;
 
-        // First argument should be an allowed npx command
-        if (!config.allowedCommands.includes(npxCommand)) {
-            logger.error(`NPX command not in allowlist: ${npxCommand}`);
+        if (!scaffolder) {
+            logger.error(`NPX command not in allowlist: ${spec}`);
             return false;
         }
 
-        // For create-next-app, validate remaining arguments
-        if (npxCommand.startsWith('create-next-app')) {
-            return validateCreateNextAppArgs(args.slice(1), config);
-        }
-
-        // For create-vite, validate remaining arguments
-        if (npxCommand.startsWith('create-vite')) {
-            return validateCreateViteArgs(args.slice(1), config);
-        }
-
-        // For create-rsbuild, validate remaining arguments
-        if (npxCommand.startsWith('create-rsbuild')) {
-            return validateCreateRsbuildArgs(args.slice(1), config);
-        }
+        return validateScaffolderArgs(scaffolder, args.slice(specIndex + 1));
     }
 
     for (const arg of args) {
@@ -166,7 +204,8 @@ export function validateCommandArgs(command, args) {
 
         // Validate package names (for install/add commands)
         if (['install', 'add'].includes(args[0]) && arg !== args[0] && !config.allowedFlags.includes(arg)) {
-            if (!validatePackageName(arg.split('@')[0])) { // Remove version specifier
+            const [name] = splitPackageSpec(arg);
+            if (!validatePackageName(name)) {
                 logger.error(`Invalid package name: ${arg}`);
                 return false;
             }
@@ -183,136 +222,180 @@ export function validateCommandArgs(command, args) {
 }
 
 /**
- * Validate create-next-app specific arguments
- * @param {string[]} args - Arguments after create-next-app command
- * @param {Object} config - NPX command configuration
- * @returns {boolean} True if arguments are valid
+ * Per-scaffolder argument rules.
+ *
+ * One table instead of a near-identical validator per scaffolder: the three
+ * original functions differed only in their flag list and template list, and
+ * that duplication is how `react-swc-ts` stayed valid here for months after
+ * create-vite v9 removed it.
+ *
+ * `flags`  — accepted flags, including negated forms.
+ * `values` — flags that consume the following argument, mapped to either a list
+ *            of allowed values or a predicate.
+ * `subcommands` — required leading positional (fastify-cli's `generate`).
  */
-function validateCreateNextAppArgs(args, config) {
+const SCAFFOLDER_RULES = {
+    'create-vite': {
+        flags: [
+            '-t', '--template',
+            '--interactive', '--no-interactive',
+            '-i', '--immediate', '--no-immediate',
+            '--overwrite',
+            '--eslint', '--no-eslint',
+            '--help', '-h'
+        ],
+        // `react-swc` and `react-swc-ts` were removed in create-vite v9.0.0.
+        values: {
+            '-t': ['react', 'react-ts', 'react-compiler', 'react-compiler-ts'],
+            '--template': ['react', 'react-ts', 'react-compiler', 'react-compiler-ts']
+        }
+    },
+
+    'create-next-app': {
+        flags: [
+            '--yes',
+            '--ts', '--typescript', '--js', '--javascript',
+            '--app', '--api', '--src-dir', '--no-src-dir',
+            '--tailwind', '--no-tailwind',
+            '--eslint', '--no-eslint', '--biome', '--no-linter',
+            '--react-compiler',
+            '--turbopack', '--webpack',
+            '--empty',
+            '--import-alias',
+            '--skip-install', '--disable-git',
+            '--agents-md', '--no-agents-md',
+            '--use-npm', '--use-pnpm', '--use-yarn', '--use-bun',
+            '--help', '-h'
+        ],
+        // The only alias we ever pass is the Next.js default.
+        values: {
+            '--import-alias': (value) => value === '@/*'
+        }
+    },
+
+    'create-rsbuild': {
+        flags: [
+            '-d', '--dir',
+            '-t', '--template',
+            '--tools', '--skill',
+            '--override',
+            '--packageName', '--template-version',
+            '--help', '-h'
+        ],
+        values: {
+            '-d': (value) => /^[a-zA-Z0-9-_.]+$/.test(value),
+            '--dir': (value) => /^[a-zA-Z0-9-_.]+$/.test(value),
+            // Rsbuild templates are `react-js` / `react-ts`, not `react`.
+            '-t': ['react-js', 'react-ts'],
+            '--template': ['react-js', 'react-ts'],
+            '--tools': (value) =>
+                value
+                    .split(',')
+                    .every((tool) =>
+                        ['react-compiler', 'rstest', 'eslint', 'rslint', 'biome', 'prettier', 'tailwindcss', 'storybook'].includes(tool)
+                    ),
+            '--packageName': (value) => validatePackageName(value),
+            '--template-version': (value) => /^[a-zA-Z0-9-_.@^~]+$/.test(value)
+        }
+    },
+
+    'fastify-cli': {
+        subcommands: ['generate'],
+        flags: [
+            '--esm',
+            '--lang', '--standardlint', '--integrate',
+            '--help', '-h'
+        ],
+        values: {
+            '--lang': ['ts', 'typescript', 'js', 'javascript']
+        }
+    }
+};
+
+/**
+ * Validate the arguments passed to a scaffolder invoked through npx.
+ *
+ * @param {string} scaffolder key into SCAFFOLDER_RULES
+ * @param {string[]} args arguments following the package spec
+ * @returns {boolean}
+ */
+function validateScaffolderArgs(scaffolder, args) {
+    const rules = SCAFFOLDER_RULES[scaffolder];
+    if (!rules) {
+        logger.error(`No argument rules for scaffolder: ${scaffolder}`);
+        return false;
+    }
+
+    let seenSubcommand = false;
+
     for (let i = 0; i < args.length; i++) {
         const arg = args[i];
 
-        // Check for shell metacharacters
+        if (!arg || typeof arg !== 'string') {
+            logger.error(`Invalid argument for ${scaffolder}`);
+            return false;
+        }
+
         if (/[;&|`$(){}[\]<>\\]/.test(arg)) {
             logger.error(`Argument contains shell metacharacters: ${arg}`);
             return false;
         }
 
-        if (arg.startsWith('-')) {
-            // It's a flag
-            if (!config.allowedFlags.includes(arg)) {
-                logger.error(`Flag not in allowlist: ${arg}`);
-                return false;
-            }
-
-            // Handle flags with values (like --import-alias)
-            if (arg === '--import-alias' && i + 1 < args.length) {
-                const value = args[i + 1];
-                if (!/^[@/*-_a-zA-Z0-9]+$/.test(value)) {
-                    logger.error(`Invalid import alias value: ${value}`);
+        if (!arg.startsWith('-')) {
+            // A required subcommand must come before any positional argument.
+            if (rules.subcommands && !seenSubcommand) {
+                if (!rules.subcommands.includes(arg)) {
+                    logger.error(`Unknown ${scaffolder} subcommand: ${arg}`);
                     return false;
                 }
-                i++; // Skip the next argument as it's the value for this flag
+                seenSubcommand = true;
+                continue;
             }
-        } else {
-            // It's likely a project name - validate it
-            if (!validatePackageName(arg) && !/^[a-zA-Z0-9-_]+$/.test(arg)) {
+
+            // Otherwise it is the target directory / project name.
+            if (arg !== '.' && !/^[a-zA-Z0-9-_]+$/.test(arg)) {
                 logger.error(`Invalid project name: ${arg}`);
                 return false;
             }
+            continue;
+        }
+
+        // Flags may carry their value inline as `--lang=ts`.
+        const [flag, inlineValue] = arg.includes('=')
+            ? [arg.slice(0, arg.indexOf('=')), arg.slice(arg.indexOf('=') + 1)]
+            : [arg, null];
+
+        if (!rules.flags.includes(flag)) {
+            logger.error(`Flag not in allowlist for ${scaffolder}: ${flag}`);
+            return false;
+        }
+
+        const rule = rules.values?.[flag];
+        if (!rule) {
+            continue;
+        }
+
+        // The value is either inline (--lang=ts) or the next argument.
+        const value = inlineValue !== null ? inlineValue : args[i + 1];
+        if (value === undefined) {
+            logger.error(`Flag ${flag} requires a value`);
+            return false;
+        }
+
+        const ok = Array.isArray(rule) ? rule.includes(value) : rule(value);
+        if (!ok) {
+            logger.error(`Invalid value for ${flag}: ${value}`);
+            return false;
+        }
+
+        if (inlineValue === null) {
+            i++; // consume the value
         }
     }
 
-    return true;
-}
-
-/**
- * Validate create-vite specific arguments
- * @param {string[]} args - Arguments after create-vite command
- * @param {Object} config - NPX command configuration
- * @returns {boolean} True if arguments are valid
- */
-function validateCreateViteArgs(args, config) {
-    const VALID_TEMPLATES = ['react', 'react-ts', 'react-swc', 'react-swc-ts'];
-
-    for (let i = 0; i < args.length; i++) {
-        const arg = args[i];
-
-        // Check for shell metacharacters
-        if (/[;&|`$(){}[\]<>\\]/.test(arg)) {
-            logger.error(`Argument contains shell metacharacters: ${arg}`);
-            return false;
-        }
-
-        if (arg.startsWith('-')) {
-            // It's a flag
-            if (!config.allowedFlags.includes(arg)) {
-                logger.error(`Flag not in allowlist: ${arg}`);
-                return false;
-            }
-
-            // Handle --template flag with value
-            if (arg === '--template' && i + 1 < args.length) {
-                const template = args[i + 1];
-                if (!VALID_TEMPLATES.includes(template)) {
-                    logger.error(`Invalid Vite template: ${template}`);
-                    return false;
-                }
-                i++; // Skip the next argument as it's the value for this flag
-            }
-        } else {
-            // It's likely a project name - validate it
-            if (!validatePackageName(arg) && !/^[a-zA-Z0-9-_]+$/.test(arg)) {
-                logger.error(`Invalid project name: ${arg}`);
-                return false;
-            }
-        }
-    }
-
-    return true;
-}
-
-/**
- * Validate create-rsbuild specific arguments
- * @param {string[]} args - Arguments after create-rsbuild command
- * @param {Object} config - NPX command configuration
- * @returns {boolean} True if arguments are valid
- */
-function validateCreateRsbuildArgs(args, config) {
-    const VALID_TEMPLATES = ['react', 'react-ts'];
-
-    for (let i = 0; i < args.length; i++) {
-        const arg = args[i];
-
-        // Check for shell metacharacters
-        if (/[;&|`$(){}[\]<>\\]/.test(arg)) {
-            logger.error(`Argument contains shell metacharacters: ${arg}`);
-            return false;
-        }
-
-        if (arg.startsWith('-')) {
-            // It's a flag
-            if (!config.allowedFlags.includes(arg)) {
-                logger.error(`Flag not in allowlist: ${arg}`);
-                return false;
-            }
-
-            // Handle --template flag with value
-            if (arg === '--template' && i + 1 < args.length) {
-                const template = args[i + 1];
-                if (!VALID_TEMPLATES.includes(template)) {
-                    logger.error(`Invalid Rsbuild template: ${template}`);
-                    return false;
-                }
-                i++; // Skip the next argument as it's the value for this flag
-            }
-        } else {
-            // It's likely a project name - validate it
-            if (!validatePackageName(arg) && !/^[a-zA-Z0-9-_]+$/.test(arg)) {
-                logger.error(`Invalid project name: ${arg}`);
-                return false;
-            }
-        }
+    if (rules.subcommands && !seenSubcommand) {
+        logger.error(`${scaffolder} requires one of: ${rules.subcommands.join(', ')}`);
+        return false;
     }
 
     return true;
@@ -326,10 +409,16 @@ function validateCreateRsbuildArgs(args, config) {
  */
 export function sanitizeRsbuildArgs(projectName, options = {}) {
     const sanitizedName = sanitizeProjectName(projectName);
-    const args = ['create-rsbuild@latest', sanitizedName];
-    const template = options.typescript ? 'react-ts' : 'react';
-    args.push('--template', template);
-    return args;
+
+    // Rsbuild's React templates are `react-js` / `react-ts` — plain `react`
+    // is not a valid template and the scaffold fails.
+    return [
+        '-y',
+        SCAFFOLDERS['create-rsbuild'],
+        '-d', sanitizedName,
+        '-t', options.typescript === false ? 'react-js' : 'react-ts',
+        ...(options.overwrite ? ['--override'] : [])
+    ];
 }
 
 /**
@@ -341,21 +430,22 @@ export function sanitizeRsbuildArgs(projectName, options = {}) {
 export function sanitizeViteArgs(projectName, options = {}) {
     const sanitizedName = sanitizeProjectName(projectName);
 
-    const args = ['create-vite@latest', sanitizedName];
-
-    // Determine the template based on TypeScript and SWC preferences
-    let template = 'react';
-    if (options.typescript && options.swc) {
-        template = 'react-swc-ts';
-    } else if (options.typescript) {
-        template = 'react-ts';
-    } else if (options.swc) {
-        template = 'react-swc';
-    }
-
-    args.push('--template', template);
-
-    return args;
+    // `--no-interactive` is required: create-vite starts an interactive prompt
+    // whenever a TTY is attached, and we have one. With stdio 'pipe' that would
+    // hang silently until the timeout.
+    // `--no-immediate` is create-vite's skip-install, so we can install once at
+    // the end instead of per-scaffold.
+    return [
+        '-y',
+        SCAFFOLDERS['create-vite'],
+        sanitizedName,
+        '--template', options.typescript === false ? 'react' : 'react-ts',
+        '--no-interactive',
+        '--no-immediate',
+        ...(options.overwrite ? ['--overwrite'] : []),
+        // create-vite v9 defaults React templates to Oxlint; ESLint is opt-in.
+        ...(options.eslint ? ['--eslint'] : [])
+    ];
 }
 
 /**
@@ -412,10 +502,14 @@ export async function secureExec(command, args = [], options = {}) {
             npm_config_user_config: undefined,
             // Set safe defaults
             CI: 'true', // Prevent interactive prompts
-            NODE_ENV: options.nodeEnv || 'production',
+            // NODE_ENV is inherited, never forced. Forcing 'production' here
+            // made npm treat every install as --omit=dev, so devDependencies
+            // were written to package.json but never actually installed.
+            ...(options.nodeEnv ? { NODE_ENV: options.nodeEnv } : {}),
             ...options.env
         },
         cwd: options.cwd,
+        signal: options.signal,
         windowsHide: true // Hide child process window on Windows
     };
 
@@ -436,13 +530,24 @@ export async function secureExec(command, args = [], options = {}) {
 
         return result;
     } catch (error) {
-        // Sanitize error messages
+        // Keep the child's output on the error. Dropping stderr made every
+        // scaffold failure surface as a bare message with no cause, which is
+        // the difference between "create-vite failed" and knowing why.
+        const lastLines = (text) =>
+            sanitizeSensitiveData(String(text ?? '')).split('\n').slice(-20).join('\n').trim();
+
         const sanitizedError = new Error(sanitizeSensitiveData(error.message));
         sanitizedError.code = error.code;
         sanitizedError.exitCode = error.exitCode;
+        sanitizedError.command = sanitizedCommand;
+        sanitizedError.stderr = lastLines(error.stderr);
+        sanitizedError.stdout = lastLines(error.stdout);
 
         logger.error(`Secure command failed: ${sanitizedCommand}`);
         logger.error(`Error: ${sanitizeSensitiveData(error.message)}`);
+        if (sanitizedError.stderr) {
+            logger.error(sanitizedError.stderr);
+        }
 
         throw sanitizedError;
     }
@@ -457,9 +562,15 @@ export async function secureExec(command, args = [], options = {}) {
 export function sanitizeNextJSArgs(projectName, options = {}) {
     const sanitizedName = sanitizeProjectName(projectName);
 
-    const args = ['create-next-app@latest', sanitizedName];
+    // `--yes` is mandatory. create-next-app does NOT suppress unrelated prompts
+    // just because you passed a related flag (vercel/next.js#62494, closed as
+    // "not planned"), so without it the scaffold prompts and hangs.
+    //
+    // Every flag is also passed explicitly, because `--yes` on its own falls
+    // back to the user's saved preferences file — which would make our output
+    // depend on whatever they picked the last time they ran create-next-app.
+    const args = ['-y', SCAFFOLDERS['create-next-app'], sanitizedName, '--yes'];
 
-    // Add only validated flags
     const validFlags = {
         '--app': options.useAppRouter === true,
         '--src-dir': options.useSrcDir === true,
@@ -469,6 +580,14 @@ export function sanitizeNextJSArgs(projectName, options = {}) {
         '--no-tailwind': options.tailwind === false,
         '--eslint': options.eslint === true,
         '--no-eslint': options.eslint === false,
+        '--turbopack': options.turbopack !== false,
+        // Opt-in until the CLI owns installing and git init itself (it does not
+        // yet). Turning these on before then leaves the project with no
+        // node_modules and no repository.
+        '--skip-install': options.skipInstall === true,
+        '--disable-git': options.disableGit === true,
+        // Do not write AGENTS.md / CLAUDE.md into the user's project uninvited.
+        '--no-agents-md': true,
         '--import-alias': options.importAlias
     };
 
@@ -481,4 +600,27 @@ export function sanitizeNextJSArgs(projectName, options = {}) {
     }
 
     return args;
+}
+
+/**
+ * Build the argv for fastify-cli's generator.
+ *
+ * fastify-cli never installs dependencies, so there is no skip-install flag.
+ *
+ * @param {string} projectName
+ * @param {Object} options
+ * @param {boolean} [options.typescript]
+ * @returns {string[]}
+ */
+export function sanitizeFastifyArgs(projectName, options = {}) {
+    const sanitizedName = sanitizeProjectName(projectName);
+
+    return [
+        '-y',
+        SCAFFOLDERS['fastify-cli'],
+        'generate',
+        sanitizedName,
+        // TypeScript template, or ESM JavaScript (the plain JS template is CJS).
+        options.typescript === false ? '--esm' : '--lang=ts'
+    ];
 }

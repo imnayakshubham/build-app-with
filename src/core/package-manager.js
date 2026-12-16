@@ -5,7 +5,7 @@
 import { execa } from 'execa';
 import { logger } from './logger.js';
 import { DependencyError } from './error-handler.js';
-import { secureExec, validatePackageName } from '../utils/secure-exec.js';
+import { secureExec, validatePackageName } from '#src/utils/secure-exec.js';
 
 export class PackageManager {
     constructor(manager = 'npm') {

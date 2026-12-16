@@ -2,8 +2,8 @@
  * Generate package.json for Express.js project
  */
 
-import { DATABASES, AUTH_STRATEGIES, FEATURES } from '../../../types/index.js';
-import { featurePackageMap } from '../../../config/package-mappings.js';
+import { DATABASES, AUTH_STRATEGIES, FEATURES } from '#src/types/index.js';
+import { featurePackageMap } from '#src/config/package-mappings.js';
 
 export function generatePackageJson(answers) {
     const basePackage = {

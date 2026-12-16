@@ -1,6 +1,6 @@
 
-import { VITE_PRESETS } from '../constants/vite-features.js';
-import { applyPresetFeatures, presetToSetupType } from '../utils/answer-helpers.js';
+import { VITE_PRESETS } from '#src/constants/vite-features.js';
+import { applyPresetFeatures, presetToSetupType } from '#src/utils/answer-helpers.js';
 
 const isReactFrontend = (fw) => fw === 'vite-react' || fw === 'rsbuild-react';
 
@@ -11,7 +11,7 @@ export function getFeaturePrompts(currentAnswers) {
             name: 'routing',
             message: 'Select Routing features:',
             choices: [
-                { name: 'React Router DOM (Navigation)', value: 'react-router-dom' }
+                { name: 'React Router (Navigation)', value: 'react-router' }
             ],
             when: (default_answers) => {
                 const answers = default_answers ?? currentAnswers
@@ -27,8 +27,7 @@ export function getFeaturePrompts(currentAnswers) {
                 { name: 'None', value: '' }, // option to skip selection
                 { name: 'Redux Toolkit (State Management)', value: 'redux' },
                 { name: 'Zustand (State Management)', value: 'zustand' },
-                { name: 'MobX (State Management)', value: 'mobx' },
-                { name: 'Recoil (State Management)', value: 'recoil' }
+                { name: 'MobX (State Management)', value: 'mobx' }
             ],
             default: [],
             when: (default_answers) => {
@@ -56,7 +55,7 @@ export function getFeaturePrompts(currentAnswers) {
             name: 'animations',
             message: 'Select Animations features:',
             choices: [
-                { name: 'Framer Motion (Animations)', value: 'framer-motion' },
+                { name: 'Motion (Animations)', value: 'motion' },
                 { name: 'React Spring (Animations)', value: 'react-spring' },
                 { name: 'React Transition Group', value: 'react-transition-group' }
             ],
@@ -71,7 +70,7 @@ export function getFeaturePrompts(currentAnswers) {
             message: 'Select Drag & Drop features:',
             choices: [
                 { name: 'React DnD (Drag & Drop)', value: 'react-dnd' },
-                { name: 'React Beautiful DnD', value: 'react-beautiful-dnd' }
+                { name: 'dnd kit (Drag & Drop)', value: 'dnd-kit' }
             ],
             when: (default_answers) => {
                 const answers = default_answers ?? currentAnswers

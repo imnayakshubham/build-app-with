@@ -1,8 +1,8 @@
 import fs from 'fs-extra';
 import path from 'path';
-import { generateAppComponent } from '../components/app-component.js';
-import { generateMainFile } from '../components/main-file.js';
-import { generateIndexCSS } from '../styles/index-css.js';
+import { generateAppComponent } from '#src/generators/vite/components/app-component.js';
+import { generateMainFile } from '#src/generators/vite/components/main-file.js';
+import { generateIndexCSS } from '#src/generators/vite/styles/index-css.js';
 
 export async function generateDomainDrivenStructure(projectPath, answers) {
   const srcPath = path.join(projectPath, 'src');

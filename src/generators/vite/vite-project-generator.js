@@ -1,13 +1,13 @@
 import fs from 'fs-extra';
 import path from 'path';
-import { generatePackageJson, getOverlayDependencies } from '../package-json-generator.js';
+import { generatePackageJson, getOverlayDependencies } from '#src/generators/package-json-generator.js';
 import { generateTailwindConfig } from './tailwind-config-generator.js';
 import { generateProjectFiles } from './file-generator.js';
 import { generateESLintConfig } from './eslint-config-generator.js';
 import { generatePrettierConfig } from './prettier-config-generator.js';
-import { generateCreditsSection, generateReactCreditsComponent } from '../../utils/credits.js';
-import { secureExec, sanitizeViteArgs } from '../../utils/secure-exec.js';
-import { logger } from '../../core/logger.js';
+import { generateCreditsSection, generateReactCreditsComponent } from '#src/utils/credits.js';
+import { secureExec, sanitizeViteArgs } from '#src/utils/secure-exec.js';
+import { logger } from '#src/core/logger.js';
 
 /**
  * Create the base Vite project using create-vite CLI
@@ -199,7 +199,7 @@ async function generateClerkAuth(projectPath, answers) {
 
   // Generate Clerk provider
   const clerkProvider = `import React from 'react';
-import { ClerkProvider } from '@clerk/clerk-react';
+import { ClerkProvider } from '@clerk/react';
 
 const CLERK_PUBLISHABLE_KEY = import.meta.env.VITE_CLERK_PUBLISHABLE_KEY;
 
@@ -221,7 +221,7 @@ export function ClerkProviderWrapper({ children }) {
 
   // Generate auth components
   const signInComponent = `import React from 'react';
-import { SignIn } from '@clerk/clerk-react';
+import { SignIn } from '@clerk/react';
 
 export function SignInForm() {
   return (
@@ -233,7 +233,7 @@ export function SignInForm() {
 `;
 
   const signUpComponent = `import React from 'react';
-import { SignUp } from '@clerk/clerk-react';
+import { SignUp } from '@clerk/react';
 
 export function SignUpForm() {
   return (
@@ -245,7 +245,7 @@ export function SignUpForm() {
 `;
 
   const userButtonComponent = `import React from 'react';
-import { UserButton } from '@clerk/clerk-react';
+import { UserButton } from '@clerk/react';
 
 export function UserProfile() {
   return (

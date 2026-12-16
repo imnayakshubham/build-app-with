@@ -1,4 +1,4 @@
-import { hasFeature } from '../../../utils/answer-helpers.js';
+import { hasFeature } from '#src/utils/answer-helpers.js';
 
 export function generateMainFile(answers) {
   const imports = [`import React from 'react'`, `import ReactDOM from 'react-dom/client'`];
@@ -48,7 +48,7 @@ export function generateMainFile(answers) {
 
   // Add Router provider if selected
   if (hasFeature(answers, 'router')) {
-    imports.push(`import { BrowserRouter } from 'react-router-dom'`);
+    imports.push(`import { BrowserRouter } from 'react-router'`);
 
     if (providerWrappers.length === 1) {
       providerWrappers = [`<BrowserRouter>`, `  <App />`, `</BrowserRouter>`];

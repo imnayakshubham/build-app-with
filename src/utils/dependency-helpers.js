@@ -3,7 +3,7 @@
  * Handles package installation and version resolution
  */
 
-import { DEPENDENCY_VERSIONS, FEATURE_PACKAGES, DEV_DEPENDENCIES } from '../constants/vite-features.js';
+import { DEPENDENCY_VERSIONS, FEATURE_PACKAGES, DEV_DEPENDENCIES } from '#src/constants/vite-features.js';
 
 /**
  * Gets packages for a given feature

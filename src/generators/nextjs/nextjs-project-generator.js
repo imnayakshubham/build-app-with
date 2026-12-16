@@ -4,9 +4,9 @@ import { execa } from 'execa';
 import ora from 'ora';
 import inquirer from 'inquirer';
 import chalk from 'chalk';
-import { getFeaturePrompts, postSetupPrompts, finalizeAnswers } from '../../prompts/index.js';
-import { creditString } from '../../constants/index.js';
-import { generateCreditsSection, generateReactCreditsComponent } from '../../utils/credits.js';
+import { getFeaturePrompts, postSetupPrompts, finalizeAnswers } from '#src/prompts/index.js';
+import { creditString } from '#src/constants/index.js';
+import { generateCreditsSection, generateReactCreditsComponent } from '#src/utils/credits.js';
 
 // Centralized feature to npm package mapping for dependencies and devDependencies
 const featurePackageMap = {

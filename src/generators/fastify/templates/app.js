@@ -2,8 +2,8 @@
  * Generate main Fastify app.js file
  */
 
-import { FEATURES, DATABASES } from '../../../types/index.js';
-import { hasFeature } from '../../../utils/answer-helpers.js';
+import { FEATURES, DATABASES } from '#src/types/index.js';
+import { hasFeature } from '#src/utils/answer-helpers.js';
 
 export function generateAppJs(projectPath, answers) {
     let content = `import Fastify from 'fastify';

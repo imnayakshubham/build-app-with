@@ -4,7 +4,7 @@
 
 import chalk from 'chalk';
 import { logger } from './logger.js';
-import { validateProjectName as secureValidateProjectName } from '../utils/path-security.js';
+import { validateProjectName as secureValidateProjectName } from '#src/utils/path-security.js';
 
 export class ProjectGeneratorError extends Error {
     constructor(message, code = 'GENERATOR_ERROR', details = null) {

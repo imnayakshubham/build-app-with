@@ -4,11 +4,11 @@
 
 import fs from 'fs-extra';
 import path from 'path';
-import { logger } from '../../core/logger.js';
-import { packageManager } from '../../core/package-manager.js';
-import { featurePackageMap, frameworkBasePackages } from '../../config/package-mappings.js';
-import { FRAMEWORKS, FEATURES, DATABASES, AUTH_STRATEGIES } from '../../types/index.js';
-import { generateSecureEnvTemplate, generateJwtSecret, generateDatabasePassword } from '../../utils/security.js';
+import { logger } from '#src/core/logger.js';
+import { packageManager } from '#src/core/package-manager.js';
+import { featurePackageMap, frameworkBasePackages } from '#src/config/package-mappings.js';
+import { FRAMEWORKS, FEATURES, DATABASES, AUTH_STRATEGIES } from '#src/types/index.js';
+import { generateSecureEnvTemplate, generateJwtSecret, generateDatabasePassword } from '#src/utils/security.js';
 import { generatePackageJson } from './templates/package-json.js';
 import { generateAppJs } from './templates/app.js';
 import { generateServerJs } from './templates/server.js';

@@ -1,11 +1,96 @@
-import { FEATURES, DEPENDENCY_VERSIONS } from '../constants/vite-features.js';
-import { addFeatureDependencies } from '../utils/dependency-helpers.js';
+import { FEATURES, FEATURE_PACKAGES, DEV_DEPENDENCIES } from '#src/constants/vite-features.js';
+import { version } from '#src/registry/versions.js';
+
+/**
+ * CSS framework to package mapping.
+ *
+ * Tailwind v4 needs the `@tailwindcss/vite` plugin and has no config file.
+ * Chakra v3 no longer requires a motion library as a peer.
+ */
+const CSS_PACKAGES = {
+  tailwind: { dev: ['tailwindcss', '@tailwindcss/vite'] },
+  bootstrap: { deps: ['bootstrap'] },
+  mui: { deps: ['@mui/material', '@emotion/react', '@emotion/styled'] },
+  chakra: { deps: ['@chakra-ui/react', '@emotion/react', '@emotion/styled'] },
+  mantine: { deps: ['@mantine/core', '@mantine/hooks'] },
+  shadcn: {
+    deps: ['class-variance-authority', 'clsx', 'tailwind-merge', 'lucide-react'],
+    dev: ['tailwindcss', '@tailwindcss/vite']
+  },
+  'styled-components': { deps: ['styled-components'] }
+};
+
+const AUTH_PACKAGES = {
+  clerk: ['@clerk/react'],
+  auth0: ['@auth0/auth0-react'],
+  'firebase-auth': ['firebase']
+};
+
+/**
+ * Every feature the user selected, flattened across the prompt categories.
+ * Each value is a key into FEATURE_PACKAGES.
+ */
+function selectedFeatures(answers) {
+  return [
+    ...(Array.isArray(answers.routing) ? answers.routing : []),
+    ...(answers.stateMgmt ? [answers.stateMgmt] : []),
+    ...(Array.isArray(answers.forms) ? answers.forms : []),
+    ...(Array.isArray(answers.animations) ? answers.animations : []),
+    ...(Array.isArray(answers.dragDrop) ? answers.dragDrop : []),
+    ...(Array.isArray(answers.uiLibs) ? answers.uiLibs : []),
+    ...(Array.isArray(answers.utilities) ? answers.utilities : [])
+  ];
+}
+
+/**
+ * Resolve the packages a set of answers implies, split into deps and devDeps.
+ * DEV_DEPENDENCIES decides which bucket a package lands in.
+ */
+function resolveDependencies(answers) {
+  const dependencies = {};
+  const devDependencies = {};
+
+  const add = (names, forceDev = false) => {
+    for (const name of names) {
+      const target = forceDev || DEV_DEPENDENCIES.has(name) ? devDependencies : dependencies;
+      target[name] = version(name);
+    }
+  };
+
+  const css = CSS_PACKAGES[answers.cssFramework];
+  if (css) {
+    add(css.deps ?? []);
+    add(css.dev ?? [], true);
+  }
+
+  if (answers.authStrategy && answers.authStrategy !== 'none') {
+    add(AUTH_PACKAGES[answers.authStrategy] ?? []);
+  }
+
+  // Data fetching is always included for React apps.
+  add(['@tanstack/react-query', 'axios']);
+  add(['@tanstack/react-query-devtools'], true);
+
+  for (const feature of selectedFeatures(answers)) {
+    add(FEATURE_PACKAGES[feature] ?? []);
+  }
+
+  // Storybook's Vite builder does not apply to Rsbuild projects.
+  if (answers.framework === 'rsbuild-react' && devDependencies['@storybook/react-vite']) {
+    delete devDependencies['@storybook/react-vite'];
+    add(['storybook-builder-rsbuild'], true);
+  }
+
+  return { dependencies, devDependencies };
+}
 
 export function generatePackageJson(answers) {
-  // Skip package.json generation for Next.js as create-next-app handles it
+  // create-next-app owns package.json for Next.js projects.
   if (answers.framework === 'nextjs') {
     return null;
   }
+
+  const { dependencies, devDependencies } = resolveDependencies(answers);
 
   const packageJson = {
     name: answers.projectName,
@@ -18,276 +103,36 @@ export function generatePackageJson(answers) {
       preview: 'vite preview'
     },
     dependencies: {
-      react: '^18.2.0',
-      'react-dom': '^18.2.0'
+      react: version('react'),
+      'react-dom': version('react-dom'),
+      ...dependencies
     },
     devDependencies: {
-      '@types/react': '^18.2.43',
-      '@types/react-dom': '^18.2.17',
-      '@vitejs/plugin-react': '^4.2.1',
-      vite: '^5.0.8'
+      '@types/react': version('@types/react'),
+      '@types/react-dom': version('@types/react-dom'),
+      '@vitejs/plugin-react': version('@vitejs/plugin-react'),
+      vite: version('vite'),
+      ...devDependencies
     }
   };
 
-  // Add TypeScript if selected
   if (answers.typescript) {
-    packageJson.devDependencies.typescript = '^5.2.2';
+    packageJson.devDependencies.typescript = version('typescript');
   }
-
-  // Add CSS framework dependencies
-  switch (answers.cssFramework) {
-    case 'tailwind':
-      // Tailwind CSS v4 (no PostCSS/autoprefixer required)
-      packageJson.devDependencies.tailwindcss = '^4.0.0';
-      break;
-    case 'bootstrap':
-      packageJson.dependencies.bootstrap = '^5.3.2';
-      break;
-    case 'mui':
-      packageJson.dependencies['@mui/material'] = '^5.15.0';
-      packageJson.dependencies['@emotion/react'] = '^11.11.1';
-      packageJson.dependencies['@emotion/styled'] = '^11.11.0';
-      break;
-    case 'chakra':
-      packageJson.dependencies['@chakra-ui/react'] = '^2.8.2';
-      packageJson.dependencies['@emotion/react'] = '^11.11.1';
-      packageJson.dependencies['@emotion/styled'] = '^11.11.0';
-      packageJson.dependencies['framer-motion'] = '^10.16.16';
-      break;
-    case 'styled-components':
-      packageJson.dependencies['styled-components'] = '^6.1.6';
-      if (answers.typescript) {
-        packageJson.devDependencies['@types/styled-components'] = '^5.1.34';
-      }
-      break;
-  }
-
-  // Add authentication dependencies
-  if (answers.authStrategy && answers.authStrategy !== 'none') {
-    switch (answers.authStrategy) {
-      case 'clerk':
-        packageJson.dependencies['@clerk/clerk-react'] = '^4.29.0';
-        break;
-      case 'auth0':
-        packageJson.dependencies['@auth0/auth0-react'] = '^2.2.4';
-        break;
-      case 'firebase-auth':
-        packageJson.dependencies['firebase'] = '^10.7.1';
-        break;
-    }
-  }
-
-  // Automatically add TanStack Query and Axios for React-based apps
-  if (answers.framework === 'vite-react' || answers.framework === 'rsbuild-react' || answers.framework === 'nextjs') {
-    packageJson.dependencies['@tanstack/react-query'] = '^5.14.2';
-    packageJson.dependencies['axios'] = '^1.6.2';
-    packageJson.devDependencies['@tanstack/react-query-devtools'] = '^5.14.2';
-  }
-
-  // Add routing dependencies
-  if (Array.isArray(answers.routing) && answers.routing.includes(FEATURES.REACT_ROUTER)) {
-    addFeatureDependencies(packageJson, FEATURES.REACT_ROUTER);
-  }
-
-  // Add state management dependencies
-  if (answers.stateMgmt) {
-    addFeatureDependencies(packageJson, answers.stateMgmt);
-  }
-
-  // Add forms dependencies
-  if (Array.isArray(answers.forms)) {
-    answers.forms.forEach(form => {
-      addFeatureDependencies(packageJson, form);
-    });
-  }
-
-  // Add animations dependencies
-  if (Array.isArray(answers.animations)) {
-    answers.animations.forEach(animation => {
-      addFeatureDependencies(packageJson, animation);
-    });
-  }
-
-  // Add drag & drop dependencies
-  if (Array.isArray(answers.dragDrop)) {
-    answers.dragDrop.forEach(dragDrop => {
-      addFeatureDependencies(packageJson, dragDrop);
-    });
-  }
-
-  // Add UI library dependencies
-  if (Array.isArray(answers.uiLibs)) {
-    answers.uiLibs.forEach(uiLib => {
-      addFeatureDependencies(packageJson, uiLib);
-    });
-  }
-
-  // Add utilities dependencies
-  if (Array.isArray(answers.utilities)) {
-    answers.utilities.forEach(utility => {
-      addFeatureDependencies(packageJson, utility);
-    });
-  }
-
-  // Omit ESLint and Prettier per request
 
   return packageJson;
 }
 
 /**
- * Returns ONLY the additional dependencies beyond what create-vite provides.
- * Used in overlay mode where we merge into the scaffold's existing package.json.
- * create-vite already provides: react, react-dom, @vitejs/plugin-react, vite, @types/react, @types/react-dom
+ * Returns ONLY the dependencies beyond what the upstream scaffolder installed.
+ *
+ * Used in overlay mode, where we merge into the scaffold's existing
+ * package.json. create-vite already provides react, react-dom, vite,
+ * @vitejs/plugin-react, typescript and the React types — re-pinning them here
+ * would overwrite whatever the scaffolder just chose.
  */
 export function getOverlayDependencies(answers) {
-  const dependencies = {};
-  const devDependencies = {};
-
-  // CSS framework dependencies
-  switch (answers.cssFramework) {
-    case 'tailwind':
-      devDependencies.tailwindcss = '^4.0.0';
-      break;
-    case 'bootstrap':
-      dependencies.bootstrap = '^5.3.2';
-      break;
-    case 'mui':
-      dependencies['@mui/material'] = '^5.15.0';
-      dependencies['@emotion/react'] = '^11.11.1';
-      dependencies['@emotion/styled'] = '^11.11.0';
-      break;
-    case 'chakra':
-      dependencies['@chakra-ui/react'] = '^2.8.2';
-      dependencies['@emotion/react'] = '^11.11.1';
-      dependencies['@emotion/styled'] = '^11.11.0';
-      dependencies['framer-motion'] = '^10.16.16';
-      break;
-    case 'styled-components':
-      dependencies['styled-components'] = '^6.1.6';
-      if (answers.typescript) {
-        devDependencies['@types/styled-components'] = '^5.1.34';
-      }
-      break;
-  }
-
-  // Authentication dependencies
-  if (answers.authStrategy && answers.authStrategy !== 'none') {
-    switch (answers.authStrategy) {
-      case 'clerk':
-        dependencies['@clerk/clerk-react'] = '^4.29.0';
-        break;
-      case 'auth0':
-        dependencies['@auth0/auth0-react'] = '^2.2.4';
-        break;
-      case 'firebase-auth':
-        dependencies['firebase'] = '^10.7.1';
-        break;
-    }
-  }
-
-  // TanStack Query and Axios (auto-included for React apps)
-  dependencies['@tanstack/react-query'] = '^5.14.2';
-  dependencies['axios'] = '^1.6.2';
-  devDependencies['@tanstack/react-query-devtools'] = '^5.14.2';
-
-  // Routing
-  if (Array.isArray(answers.routing) && answers.routing.includes(FEATURES.REACT_ROUTER)) {
-    dependencies['react-router-dom'] = DEPENDENCY_VERSIONS['react-router-dom'] || 'latest';
-  }
-
-  // State management
-  if (answers.stateMgmt) {
-    const statePkgMap = {
-      'redux': ['@reduxjs/toolkit', 'react-redux'],
-      'zustand': ['zustand'],
-      'mobx': ['mobx', 'mobx-react-lite'],
-      'recoil': ['recoil']
-    };
-    const pkgs = statePkgMap[answers.stateMgmt] || [];
-    pkgs.forEach(pkg => {
-      dependencies[pkg] = DEPENDENCY_VERSIONS[pkg] || 'latest';
-    });
-  }
-
-  // Forms
-  if (Array.isArray(answers.forms)) {
-    const formPkgMap = { 'hook-form': ['react-hook-form'], 'formik': ['formik'] };
-    answers.forms.forEach(form => {
-      const pkgs = formPkgMap[form] || [];
-      pkgs.forEach(pkg => {
-        dependencies[pkg] = DEPENDENCY_VERSIONS[pkg] || 'latest';
-      });
-    });
-  }
-
-  // Animations
-  if (Array.isArray(answers.animations)) {
-    const animPkgMap = {
-      'framer-motion': ['framer-motion'],
-      'react-spring': ['react-spring'],
-      'react-transition-group': ['react-transition-group']
-    };
-    answers.animations.forEach(anim => {
-      const pkgs = animPkgMap[anim] || [];
-      pkgs.forEach(pkg => {
-        dependencies[pkg] = DEPENDENCY_VERSIONS[pkg] || 'latest';
-      });
-    });
-  }
-
-  // Drag & Drop
-  if (Array.isArray(answers.dragDrop)) {
-    const dndPkgMap = {
-      'react-dnd': ['react-dnd', 'react-dnd-html5-backend'],
-      'react-beautiful-dnd': ['react-beautiful-dnd']
-    };
-    answers.dragDrop.forEach(dnd => {
-      const pkgs = dndPkgMap[dnd] || [];
-      pkgs.forEach(pkg => {
-        dependencies[pkg] = DEPENDENCY_VERSIONS[pkg] || 'latest';
-      });
-    });
-  }
-
-  // UI Libraries
-  if (Array.isArray(answers.uiLibs)) {
-    const uiPkgMap = {
-      'ant-design': ['antd'],
-      'mantine': ['@mantine/core', '@mantine/hooks'],
-      'shadcn': ['class-variance-authority', 'clsx', 'tailwind-merge']
-    };
-    answers.uiLibs.forEach(uiLib => {
-      const pkgs = uiPkgMap[uiLib] || [];
-      pkgs.forEach(pkg => {
-        dependencies[pkg] = DEPENDENCY_VERSIONS[pkg] || 'latest';
-      });
-    });
-  }
-
-  // Utilities
-  if (Array.isArray(answers.utilities)) {
-    const utilPkgMap = {
-      'react-icons': ['react-icons'],
-      'react-toastify': ['react-toastify'],
-      'react-table': ['@tanstack/react-table'],
-      'react-select': ['react-select'],
-      'react-helmet': ['react-helmet-async'],
-      'react-i18next': ['react-i18next', 'i18next'],
-      'storybook': ['@storybook/react', answers.framework === 'rsbuild-react' ? 'storybook-builder-rsbuild' : '@storybook/react-vite']
-    };
-    answers.utilities.forEach(util => {
-      const pkgs = utilPkgMap[util] || [];
-      pkgs.forEach(pkg => {
-        const version = DEPENDENCY_VERSIONS[pkg] || 'latest';
-        // Storybook packages are dev dependencies
-        if (pkg.startsWith('@storybook/') || pkg === 'storybook-builder-rsbuild') {
-          devDependencies[pkg] = version;
-        } else {
-          dependencies[pkg] = version;
-        }
-      });
-    });
-  }
-
-  return { dependencies, devDependencies };
+  return resolveDependencies(answers);
 }
+
+export { FEATURES };

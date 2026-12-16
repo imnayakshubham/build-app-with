@@ -2,7 +2,7 @@
  * Tests for logger utility
  */
 
-import { logger } from '../../core/logger.js';
+import { logger } from '#src/core/logger.js';
 
 describe('Logger', () => {
     beforeEach(() => {

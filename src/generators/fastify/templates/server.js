@@ -2,7 +2,7 @@
  * Generate server.js file for Fastify
  */
 
-import { DATABASES } from '../../../types/index.js';
+import { DATABASES } from '#src/types/index.js';
 
 export function generateServerJs(projectPath, answers) {
     let content = `import { buildApp } from './app.js';

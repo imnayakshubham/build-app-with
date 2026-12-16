@@ -9,7 +9,7 @@ import {
     DependencyError,
     validateProjectName,
     validateFramework
-} from '../../core/error-handler.js';
+} from '#src/core/error-handler.js';
 
 describe('Error Handler', () => {
     describe('ProjectGeneratorError', () => {

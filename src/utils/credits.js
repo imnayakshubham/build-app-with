@@ -2,7 +2,7 @@
  * Credit and attribution utilities for generated projects
  */
 
-import { APP_NAME, NPM_URL, GITHUB_URL, VERSION } from '../constants/index.js';
+import { APP_NAME, NPM_URL, GITHUB_URL, VERSION } from '#src/constants/index.js';
 
 export function generateCreditsSection(framework, selectedFeatures = []) {
   const features = selectedFeatures.filter(feature => feature && feature !== 'none');
@@ -142,13 +142,14 @@ function getFeatureName(feature) {
     'redux': 'Redux Toolkit',
     'zustand': 'Zustand',
     'mobx': 'MobX',
-    'recoil': 'Recoil',
     'tanstack-query': 'TanStack Query',
     'axios': 'Axios',
     'hook-form': 'React Hook Form',
     'formik': 'Formik',
-    'framer-motion': 'Framer Motion',
+    'motion': 'Motion',
     'react-spring': 'React Spring',
+    'react-router': 'React Router',
+    'dnd-kit': 'dnd kit',
     'ant-design': 'Ant Design',
     'react-icons': 'React Icons',
     'react-toastify': 'React Toastify',
@@ -174,13 +175,14 @@ function getFeatureDescription(feature) {
     'redux': 'Predictable state container',
     'zustand': 'Small, fast and scalable state management',
     'mobx': 'Simple, scalable state management',
-    'recoil': 'Experimental state management library',
     'tanstack-query': 'Powerful data synchronization',
     'axios': 'Promise-based HTTP client',
     'hook-form': 'Performant forms with easy validation',
     'formik': 'Build forms in React without tears',
-    'framer-motion': 'Production-ready motion library',
+    'motion': 'Production-ready animation library for React',
     'react-spring': 'Spring-physics based animation',
+    'react-router': 'Declarative routing for React',
+    'dnd-kit': 'Modern, accessible drag and drop toolkit',
     'ant-design': 'Enterprise-class UI design language',
     'react-icons': 'Popular icons as React components',
     'react-toastify': 'Toast notifications',

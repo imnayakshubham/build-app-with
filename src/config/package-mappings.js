@@ -2,7 +2,7 @@
  * Centralized package mappings for different frameworks and features
  */
 
-import { FRAMEWORKS, CSS_FRAMEWORKS, FEATURES } from '../types/index.js';
+import { FRAMEWORKS, CSS_FRAMEWORKS, FEATURES } from '#src/types/index.js';
 
 // Feature to npm package mapping for dependencies and devDependencies
 export const featurePackageMap = {

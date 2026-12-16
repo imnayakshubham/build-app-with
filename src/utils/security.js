@@ -3,7 +3,7 @@
  */
 
 import crypto from 'crypto';
-import { logger } from '../core/logger.js';
+import { logger } from '#src/core/logger.js';
 
 /**
  * Generate a cryptographically secure random string

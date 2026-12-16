@@ -2,8 +2,8 @@
  * Generate README for Express.js project
  */
 
-import { DATABASES, AUTH_STRATEGIES } from '../../../types/index.js';
-import { generateCreditsSection } from '../../../utils/credits.js';
+import { DATABASES, AUTH_STRATEGIES } from '#src/types/index.js';
+import { generateCreditsSection } from '#src/utils/credits.js';
 
 export function generateReadme(projectPath, answers) {
     const selectedFeatures = Array.isArray(answers.features) ? answers.features : [];

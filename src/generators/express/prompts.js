@@ -2,7 +2,7 @@
  * Express.js specific prompts
  */
 
-import { FRAMEWORKS, FEATURES, DATABASES, AUTH_STRATEGIES } from '../../types/index.js';
+import { FRAMEWORKS, FEATURES, DATABASES, AUTH_STRATEGIES } from '#src/types/index.js';
 
 export function getExpressPrompts(answers) {
     return [

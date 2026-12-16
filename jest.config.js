@@ -45,9 +45,10 @@ export default {
     // Setup files
     setupFilesAfterEnv: ['<rootDir>/src/__tests__/setup.js'],
 
-    // Module name mapping
+    // Module name mapping — mirrors the "imports" field in package.json.
+    // Jest does not resolve Node subpath imports on its own.
     moduleNameMapper: {
-        '^@/(.*)$': '<rootDir>/src/$1'
+        '^#src/(.*)$': '<rootDir>/src/$1'
     },
 
     // Clear mocks between tests

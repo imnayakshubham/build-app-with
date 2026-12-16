@@ -4,9 +4,9 @@
  */
 
 import { execa } from 'execa';
-import { logger } from '../../core/logger.js';
-import { handleError } from '../../core/error-handler.js';
-import { secureExec, sanitizeNextJSArgs } from '../../utils/secure-exec.js';
+import { logger } from '#src/core/logger.js';
+import { handleError } from '#src/core/error-handler.js';
+import { secureExec, sanitizeNextJSArgs } from '#src/utils/secure-exec.js';
 import { calculateDependencies, validatePackageCompatibility } from './dependency-manager.js';
 import {
   generatePackageJson,

@@ -11,11 +11,11 @@ export function generateAppComponent(answers) {
 
   // Add feature-specific imports and content
   if (answers.features.includes('router')) {
-    imports.push(`import { Routes, Route, Link } from 'react-router-dom'`);
+    imports.push(`import { Routes, Route, Link } from 'react-router'`);
   }
 
-  if (answers.features.includes('framer-motion')) {
-    imports.push(`import { motion } from 'framer-motion'`);
+  if (answers.features.includes('motion')) {
+    imports.push(`import { motion } from 'motion/react'`);
   }
 
   if (answers.features.includes('react-icons')) {

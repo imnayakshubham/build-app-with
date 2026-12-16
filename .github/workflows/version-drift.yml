@@ -1,0 +1,46 @@
+name: Version drift
+
+# The pins in src/registry/versions.js are what generated projects get.
+# Left unwatched they go stale silently — the table this replaced was
+# two and a half years out of date, and still shipping.
+
+on:
+  schedule:
+    - cron: '0 6 * * 1' # Mondays, 06:00 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  drift:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      # Exits non-zero only on a major drift or a deprecated package.
+      - name: Check pins against the npm registry
+        id: drift
+        run: |
+          if node scripts/check-version-drift.js > drift.md; then
+            echo "needs_action=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "needs_action=true" >> "$GITHUB_OUTPUT"
+          fi
+          cat drift.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Open an issue
+        if: steps.drift.outputs.needs_action == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh issue create \
+            --title "Dependency drift: $(date -u +%Y-%m-%d)" \
+            --body-file drift.md \
+            --label dependencies

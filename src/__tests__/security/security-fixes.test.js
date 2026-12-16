@@ -2,9 +2,9 @@
  * Security fixes validation tests
  */
 
-import { validatePackageName, sanitizeProjectName, secureExec } from '../../utils/secure-exec.js';
-import { validateProjectName, generateUniqueProjectPath, safePathJoin } from '../../utils/path-security.js';
-import { generateSecureSecret, sanitizeSensitiveData } from '../../utils/security.js';
+import { validatePackageName, sanitizeProjectName, secureExec } from '#src/utils/secure-exec.js';
+import { validateProjectName, generateUniqueProjectPath, safePathJoin } from '#src/utils/path-security.js';
+import { generateSecureSecret, sanitizeSensitiveData } from '#src/utils/security.js';
 
 describe('Security Fixes', () => {
     describe('Package Name Validation', () => {

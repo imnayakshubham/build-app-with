@@ -6,11 +6,11 @@
 import fs from 'fs-extra';
 import path from 'path';
 import inquirer from 'inquirer';
-import { logger } from '../../core/logger.js';
-import { handleError, validateProjectName, validateFramework } from '../../core/error-handler.js';
+import { logger } from '#src/core/logger.js';
+import { handleError, validateProjectName, validateFramework } from '#src/core/error-handler.js';
 import { generateExpressProject } from './project-generator.js';
 import { getExpressPrompts } from './prompts.js';
-import { FRAMEWORKS } from '../../types/index.js';
+import { FRAMEWORKS } from '#src/types/index.js';
 
 export async function generateExpressApp(projectPath, rawAnswers) {
     try {
