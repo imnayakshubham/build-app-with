@@ -1,97 +1,43 @@
-/**
- * Centralized logging utility for the project generator
- */
-
 import chalk from 'chalk';
 import ora from 'ora';
 import { sanitizeSensitiveData } from '#src/utils/security.js';
 
-class Logger {
-    constructor() {
-        this.spinner = null;
-        this.isDevelopment = process.env.NODE_ENV === 'development';
-        this.isQuiet = process.env.QUIET === 'true' || process.argv.includes('--quiet');
-    }
+const isDevelopment = process.env.NODE_ENV === 'development';
+const isQuiet = process.env.QUIET === 'true';
 
+export const logger = {
     debug(message) {
-        if (this.isDevelopment && !this.isQuiet) {
-            const sanitizedMessage = sanitizeSensitiveData(message);
-            console.log(chalk.gray('🔍'), chalk.dim(sanitizedMessage));
-        }
-    }
+        if (isDevelopment) console.log(chalk.dim(sanitizeSensitiveData(message)));
+    },
 
     info(message) {
-        if (!this.isQuiet) {
-            const sanitizedMessage = sanitizeSensitiveData(message);
-            console.log(chalk.blue('ℹ'), sanitizedMessage);
-        }
-    }
-
-    success(message) {
-        if (!this.isQuiet) {
-            const sanitizedMessage = sanitizeSensitiveData(message);
-            console.log(chalk.green('✓'), sanitizedMessage);
-        }
-    }
+        if (!isQuiet) console.log(chalk.blue('ℹ'), sanitizeSensitiveData(message));
+    },
 
     warning(message) {
-        if (!this.isQuiet) {
-            const sanitizedMessage = sanitizeSensitiveData(message);
-            console.log(chalk.yellow('⚠'), sanitizedMessage);
-        }
-    }
+        if (!isQuiet) console.log(chalk.yellow('⚠'), sanitizeSensitiveData(message));
+    },
 
     error(message) {
-        // Always show errors, even in quiet mode, but sanitize sensitive data
-        const sanitizedMessage = sanitizeSensitiveData(message);
-        console.error(chalk.red('✗'), sanitizedMessage);
+        console.error(chalk.red('✗'), sanitizeSensitiveData(message));
     }
+};
 
-    startSpinner(message) {
-        if (!this.isQuiet) {
-            this.spinner = ora({
-                text: message, discardStdin: false
-            }).start();
-        } else if (this.isDevelopment) {
-            this.debug(`Starting: ${message}`);
-        }
-        return this.spinner;
-    }
+export async function withSpinner({ start, success, failure }, task) {
+    const spinner = ora({
+        text: start,
+        discardStdin: false,
+        isSilent: isQuiet,
+        // ora loops forever in terminals that report a width of 0.
+        ...(process.stderr.columns === 0 && { isEnabled: false })
+    }).start();
 
-    stopSpinner(success = true, message = null) {
-        if (this.spinner && !this.isQuiet) {
-            if (success) {
-                this.spinner.succeed(message);
-            } else {
-                this.spinner.fail(message);
-            }
-            this.spinner = null;
-        } else if (this.isDevelopment && message) {
-            if (success) {
-                this.debug(`Completed: ${message}`);
-            } else {
-                this.debug(`Failed: ${message}`);
-            }
-        }
-    }
-
-    logStep(step, total, message) {
-        if (!this.isQuiet) {
-            const sanitizedMessage = sanitizeSensitiveData(message);
-            console.log(chalk.cyan(`[${step}/${total}]`), sanitizedMessage);
-        } else if (this.isDevelopment) {
-            this.debug(`Step ${step}/${total}: ${message}`);
-        }
-    }
-
-    logCommand(command) {
-        if (this.isDevelopment && !this.isQuiet) {
-            const gray = chalk.gray ?? ((str) => str);
-            const dim = chalk.dim ?? ((str) => str);
-            const sanitizedCommand = sanitizeSensitiveData(command);
-            console.log(gray('$'), dim(sanitizedCommand));
-        }
+    try {
+        const result = await task();
+        spinner.succeed(success);
+        return result;
+    } catch (error) {
+        spinner.fail(failure);
+        throw error;
     }
 }
-
-export const logger = new Logger();

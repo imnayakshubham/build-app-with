@@ -11,6 +11,7 @@ export default {
   output: {
     path: path.resolve(__dirname, 'dist'),
     filename: 'build-app-with.mjs',
+    clean: true,
     library: {
       type: 'module'
     }
@@ -25,22 +26,8 @@ export default {
     'chalk',
     'ora'
   ],
-  resolve: {
-    extensions: ['.js', '.json'],
-    modules: ['node_modules', 'src'],
-    fullySpecified: false // Handle ES modules properly
-  },
-  module: {
-    rules: [
-      {
-        test: /\.js$/,
-        exclude: /node_modules/,
-        type: 'javascript/esm'
-      }
-    ]
-  },
   optimization: {
-    minimize: false // Keep readable for debugging
+    minimize: false
   },
   stats: 'minimal'
 };

@@ -1,61 +1,60 @@
-/**
- * Express.js project generator
- */
-
-
 import fs from 'fs-extra';
-import path from 'path';
-import inquirer from 'inquirer';
-import { logger } from '#src/core/logger.js';
-import { handleError, validateProjectName, validateFramework } from '#src/core/error-handler.js';
-import { generateExpressProject } from './project-generator.js';
-import { getExpressPrompts } from './prompts.js';
-import { FRAMEWORKS } from '#src/types/index.js';
+import { versionsFor } from '#src/registry/versions.js';
+import { expressArgs } from '#src/utils/scaffolder-args.js';
+import { secureExec } from '#src/utils/secure-exec.js';
+import { safePathJoin } from '#src/utils/path-security.js';
+import { HEALTH_ROUTE_JS, TYPESCRIPT_FILES, TSCONFIG } from './templates.js';
 
-export async function generateExpressApp(projectPath, rawAnswers) {
-    try {
-        logger.debug('generateExpressApp started');
-        validateProjectName(rawAnswers.projectName);
-        validateFramework('express');
+export async function createExpressBase(answers, projectPath) {
+  await secureExec('npx', expressArgs(answers.projectName));
+  await (answers.typescript ? convertToTypeScript(projectPath) : modernizeJavaScript(projectPath));
+}
 
-        // Get additional Express-specific prompts
-        logger.debug('Getting Express prompts...');
-        const expressPrompts = getExpressPrompts(rawAnswers);
-        logger.debug('Prompting user for Express options...');
-        const expressAnswers = await inquirer.prompt(expressPrompts);
-        logger.debug('Express prompts completed');
+async function modernizeJavaScript(projectPath) {
+  const pkgPath = safePathJoin(projectPath, 'package.json');
+  const pkg = await fs.readJSON(pkgPath);
+  pkg.scripts = { dev: 'node --watch ./bin/www', ...pkg.scripts };
+  pkg.dependencies = { ...pkg.dependencies, ...versionsFor(['cookie-parser', 'express', 'morgan']) };
+  await fs.writeJSON(pkgPath, pkg, { spaces: 2 });
 
-        // Merge answers with defaults for missing fields
-        const answers = {
-            features: [],
-            authStrategy: 'none',
-            database: 'none',
-            projectStructure: 'simple',
-            includeTests: false,
-            includeDocker: false,
-            ...rawAnswers,
-            ...expressAnswers
-        };
-        logger.debug('Answers merged successfully');
+  // With --no-view the generated route still renders a view that does not exist.
+  await fs.writeFile(safePathJoin(projectPath, 'routes', 'index.js'), HEALTH_ROUTE_JS);
+}
 
-        // Create project directory
-        logger.debug('Creating project directory...');
-        await fs.ensureDir(projectPath);
-        logger.debug('Project directory created');
+async function convertToTypeScript(projectPath) {
+  for (const entry of ['app.js', 'bin', 'routes']) {
+    await fs.remove(safePathJoin(projectPath, entry));
+  }
 
-        // Generate Express project structure
-        const spinner = logger.startSpinner('Generating Express.js project structure...');
-        await generateExpressProject(projectPath, answers);
-        logger.stopSpinner(true, 'Express project generated successfully!');
+  for (const [segments, content] of TYPESCRIPT_FILES) {
+    await fs.outputFile(safePathJoin(projectPath, ...segments), content);
+  }
+  await fs.writeJSON(safePathJoin(projectPath, 'tsconfig.json'), TSCONFIG, { spaces: 2 });
 
-        // Post-setup instructions
-        logger.success(`Your Express.js project "${answers.projectName}" is ready!`);
-        logger.info('Next steps:');
-        logger.info(`  cd ${path.basename(projectPath)}`);
-        logger.info('  npm install');
-        logger.info('  npm run dev');
+  const pkgPath = safePathJoin(projectPath, 'package.json');
+  const { name, version, private: isPrivate } = await fs.readJSON(pkgPath);
+  await fs.writeJSON(pkgPath, {
+    name,
+    version,
+    private: isPrivate,
+    type: 'module',
+    scripts: {
+      dev: 'tsx watch src/server.ts',
+      build: 'tsc',
+      start: 'node dist/server.js'
+    },
+    dependencies: versionsFor(['cookie-parser', 'express', 'morgan']),
+    devDependencies: versionsFor([
+      '@types/cookie-parser',
+      '@types/express',
+      '@types/morgan',
+      '@types/node',
+      'tsx',
+      'typescript'
+    ])
+  }, { spaces: 2 });
 
-    } catch (error) {
-        handleError(error, 'Failed to create Express.js project:');
-    }
+  const gitignorePath = safePathJoin(projectPath, '.gitignore');
+  const gitignore = await fs.readFile(gitignorePath, 'utf8');
+  await fs.writeFile(gitignorePath, `${gitignore.trimEnd()}\n\n# TypeScript build output\ndist/\n`);
 }

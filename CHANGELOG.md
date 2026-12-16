@@ -5,6 +5,28 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Changed
+- Every framework is now scaffolded by its official CLI, and the generated files are kept. Express uses `express-generator` and Fastify uses `fastify-cli`.
+- TypeScript is offered for every framework and preselected.
+- All questions are asked first, followed by a review step where any answer can be changed.
+- Next.js Default setup uses Tailwind CSS.
+- Better Auth replaces NextAuth.js as a Next.js authentication option.
+- Options that only install a package are labelled "(install only)".
+
+### Fixed
+- The CLI froze in terminals that report a width of 0, such as some Docker and CI sessions.
+- A failed or interrupted setup no longer leaves an unfinished project behind.
+- Vite and Rsbuild projects failed to build with every preset.
+- Express and Fastify projects had no `app.js` or `server.js`.
+- Tailwind CSS v4 was installed with v3 configuration.
+- Bootstrap, MUI, Chakra UI and Mantine installed nothing in Next.js.
+
+### Removed
+- Express and Fastify database, authentication, Docker, structure and feature options. They produced projects that did not run.
+- shadcn/ui, and the project structure choice for Vite and Rsbuild.
+
 ## [2.0.0] - 2024-01-XX
 
 ### 🚀 Major Features Added

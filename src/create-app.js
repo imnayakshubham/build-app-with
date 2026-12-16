@@ -1,148 +1,104 @@
-import inquirer from 'inquirer';
 import fs from 'fs-extra';
-import { getInitialPrompts, getCustomizationPrompts, finalizeAnswers } from './prompts/index.js';
-import { generateViteProject, createViteBase } from './generators/vite/vite-project-generator.js';
-import { createRsbuildBase, generateRsbuildProject } from './generators/rsbuild/rsbuild-project-generator.js';
-import { generateNextJSProject } from './generators/nextjs/nextjs-generator.js';
-import { generateExpressApp } from './generators/express/index.js';
-import { generateFastifyApp } from './generators/fastify/index.js';
-import { installDependencies } from './utils/dependencies.js';
+import { cleanUpOnInterrupt, exitIfAbandoned, handleInterrupts, interruptSignal } from './core/interrupt.js';
+import { logger, withSpinner } from './core/logger.js';
+import { createExpressBase } from './generators/express/index.js';
+import { createFastifyBase } from './generators/fastify/index.js';
+import { createNextBase, customizeNextProject } from './generators/nextjs/index.js';
+import { addSelectedPackages } from './generators/overlay-dependencies.js';
+import { createRsbuildBase } from './generators/rsbuild/index.js';
+import { createViteBase, customizeViteProject } from './generators/vite/index.js';
+import { collectAnswers } from './prompts/collect-answers.js';
+import { finalizeAnswers } from './prompts/index.js';
 import { successMessage } from './utils/messages.js';
-import { logger } from './core/logger.js';
-import { generateUniqueProjectPath, safePathJoin, safeCreateDirectory } from './utils/path-security.js';
-import { presetToSetupType } from './utils/answer-helpers.js';
+import { generateUniqueProjectPath, safePathJoin } from './utils/path-security.js';
 
-export async function createApp(cliProjectName = null) {
+const GENERATORS = {
+  'nextjs': { label: 'Next.js', scaffold: createNextBase, customize: customizeNextProject },
+  'vite-react': { label: 'Vite', scaffold: createViteBase, customize: customizeViteProject },
+  'rsbuild-react': { label: 'Rsbuild', scaffold: createRsbuildBase, customize: addSelectedPackages },
+  'express': { label: 'Express', scaffold: createExpressBase },
+  'fastify': { label: 'Fastify', scaffold: createFastifyBase }
+};
+
+const ENV_IGNORES = ['.env', '.env.local', '.env.development.local', '.env.test.local', '.env.production.local'];
+
+async function scaffoldProject(projectPath, answers) {
+  const { label, scaffold } = GENERATORS[answers.framework];
+
+  await withSpinner({
+    start: `Creating ${label} project...`,
+    success: `${label} project created`,
+    failure: `Failed to create ${label} project`
+  }, async () => {
+    await scaffold(answers, projectPath);
+    if (!(await fs.pathExists(safePathJoin(projectPath, 'package.json')))) {
+      throw new Error(`The official ${label} CLI finished without creating a project`);
+    }
+  });
+}
+
+async function customizeProject(projectPath, answers) {
+  const { customize } = GENERATORS[answers.framework];
+
+  if (customize) {
+    await withSpinner({
+      start: 'Adding your selections...',
+      success: 'Selections added',
+      failure: 'Failed to add your selections'
+    }, () => customize(answers, projectPath));
+  }
+  await ensureEnvFiles(projectPath);
+}
+
+async function ensureEnvFiles(projectPath) {
+  const gitignorePath = safePathJoin(projectPath, '.gitignore');
+  const gitignore = await fs.readFile(gitignorePath, 'utf8');
+  const lines = gitignore.split('\n').map((line) => line.trim());
+  const missing = lines.includes('.env*') ? [] : ENV_IGNORES.filter((entry) => !lines.includes(entry));
+
+  if (missing.length > 0) {
+    await fs.writeFile(gitignorePath, `${gitignore.trimEnd()}\n\n# Environment files\n${missing.join('\n')}\n`);
+  }
+  await fs.ensureFile(safePathJoin(projectPath, '.env'));
+}
+
+export async function generateApp(rawAnswers) {
+  const { path: projectPath, name } = await generateUniqueProjectPath(rawAnswers.projectName);
+  const answers = finalizeAnswers({ ...rawAnswers, projectName: name });
+
   try {
-    // === Stage 1: Initial prompts (framework, preset, project name, TypeScript) ===
-    const initialPrompts = getInitialPrompts(cliProjectName);
-    const initialAnswers = await inquirer.prompt(initialPrompts);
-
-    // Use CLI project name if provided, otherwise use prompt response
-    const projectName = cliProjectName || initialAnswers.projectName;
-
-    // Safely compute a unique project name/path
-    const { path: projectPath, name: uniqueName } = await generateUniqueProjectPath(projectName);
-
-    // Update answers with the validated project name
-    initialAnswers.projectName = uniqueName;
-
-    const isNext = initialAnswers.framework === 'nextjs';
-    const isVite = initialAnswers.framework === 'vite-react';
-    const isRsbuild = initialAnswers.framework === 'rsbuild-react';
-
-    // === Stage 2: Run official scaffold for frameworks that use CLI tools ===
-    if (isVite) {
-      // Finalize TypeScript setting before scaffold (defaults to true if not set)
-      if (initialAnswers.typescript === undefined) {
-        initialAnswers.typescript = true;
-      }
-
-      const spinner = logger.startSpinner('Creating Vite project...');
-      try {
-        await createViteBase(projectPath, initialAnswers);
-        logger.stopSpinner(true, 'Vite project scaffold created!');
-      } catch (error) {
-        logger.stopSpinner(false, 'Failed to create Vite project');
-        throw error;
-      }
-    } else if (isRsbuild) {
-      if (initialAnswers.typescript === undefined) {
-        initialAnswers.typescript = true;
-      }
-
-      const spinner = logger.startSpinner('Creating Rsbuild project...');
-      try {
-        await createRsbuildBase(projectPath, initialAnswers);
-        logger.stopSpinner(true, 'Rsbuild project scaffold created!');
-      } catch (error) {
-        logger.stopSpinner(false, 'Failed to create Rsbuild project');
-        throw error;
-      }
-    } else if (!isNext) {
-      // For Express/Fastify, create directory ourselves
-      logger.debug(`Creating project directory: ${projectPath}`);
-      await safeCreateDirectory(projectPath, process.cwd());
-      logger.debug("Project directory created successfully");
-    }
-    // Next.js: directory creation is handled by create-next-app inside generateNextJSProject
-
-    // Derive setupType from vitePreset so customization prompts can gate on it
-    if ((isVite || isRsbuild) && initialAnswers.vitePreset) {
-      initialAnswers.setupType = presetToSetupType(initialAnswers.vitePreset);
-    }
-
-    // === Stage 3: Customization prompts (CSS, auth, features, structure) ===
-    const customizationPrompts = getCustomizationPrompts(initialAnswers);
-    const customizationAnswers = await inquirer.prompt(customizationPrompts);
-
-    // Merge all answers
-    const mergedAnswers = { ...initialAnswers, ...customizationAnswers };
-    const answers = finalizeAnswers(mergedAnswers);
-
-    // === Stage 4: Generate/overlay project files ===
-    if (isVite) {
-      const spinner = logger.startSpinner('Customizing project...');
-      try {
-        await generateViteProject(projectPath, answers);
-        logger.stopSpinner(true, 'Project customized successfully!');
-      } catch (error) {
-        logger.stopSpinner(false, 'Failed to customize project');
-        throw error;
-      }
-    } else if (isRsbuild) {
-      const spinner = logger.startSpinner('Customizing project...');
-      try {
-        await generateRsbuildProject(projectPath, answers);
-        logger.stopSpinner(true, 'Project customized successfully!');
-      } catch (error) {
-        logger.stopSpinner(false, 'Failed to customize project');
-        throw error;
-      }
-    } else if (isNext) {
-      await generateNextJSProject(projectPath, answers);
-    } else if (answers.framework === 'express') {
-      await generateExpressApp(projectPath, answers);
-    } else if (answers.framework === 'fastify') {
-      await generateFastifyApp(projectPath, answers);
-    }
-
-    logger.success('Project structure created successfully!');
-
-    // Ensure .gitignore exists and includes env files
-    const gitignorePath = safePathJoin(projectPath, '.gitignore');
-    let gitignoreContent = '';
-    if (await fs.pathExists(gitignorePath)) {
-      gitignoreContent = await fs.readFile(gitignorePath, 'utf8');
-    } else {
-      gitignoreContent = '# Node\nnode_modules/\n\n# Build\ndist/\nbuild/\n';
-    }
-    const envIgnores = ['.env', '.env.local', '.env.development.local', '.env.test.local', '.env.production.local'];
-    const updatedGitignore = `${gitignoreContent
-      .split('\n')
-      .concat(envIgnores.filter((e) => !gitignoreContent.includes(e)))
-      .join('\n')
-      .trim()}\n`;
-    await fs.writeFile(gitignorePath, updatedGitignore);
-
-    // Ensure .env exists
-    const envPath = safePathJoin(projectPath, '.env');
-    if (!(await fs.pathExists(envPath))) {
-      await fs.writeFile(envPath, '');
-    }
-
-    // Install dependencies
-    await installDependencies(projectPath, answers);
-
-    // Success message with next steps
-    successMessage(answers.projectName);
-
+    await scaffoldProject(projectPath, answers);
+    interruptSignal.throwIfAborted();
+    await customizeProject(projectPath, answers);
+    interruptSignal.throwIfAborted();
   } catch (error) {
-    logger.error(`Error creating project: ${error.message}`);
-    if (logger.isDevelopment) {
-      logger.debug('Full error stack:');
-      console.error(error.stack);
+    await fs.remove(projectPath);
+    throw error;
+  }
+
+  return { projectPath, name };
+}
+
+export async function createApp(cliProjectName) {
+  handleInterrupts();
+
+  try {
+    const answers = await exitIfAbandoned(() => collectAnswers(cliProjectName));
+    if (!answers) {
+      logger.info('Cancelled. Nothing was created.');
+      return;
     }
+
+    cleanUpOnInterrupt();
+    const { projectPath, name } = await generateApp(answers);
+    const isInstalled = await fs.pathExists(safePathJoin(projectPath, 'node_modules'));
+    successMessage(name, { isInstalled });
+  } catch (error) {
+    if (interruptSignal.aborted) {
+      logger.info('Interrupted. The unfinished project was removed.');
+      process.exit(130);
+    }
+    logger.error(`Could not create the project: ${error.message}`);
     process.exit(1);
   }
 }

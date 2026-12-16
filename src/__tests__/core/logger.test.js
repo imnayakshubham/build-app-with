@@ -1,93 +1,42 @@
-/**
- * Tests for logger utility
- */
+import ora from 'ora';
+import { logger, withSpinner } from '#src/core/logger.js';
 
-import { logger } from '#src/core/logger.js';
+const MESSAGES = { start: 'Working', success: 'Done', failure: 'Failed' };
 
-describe('Logger', () => {
-    beforeEach(() => {
-        jest.clearAllMocks();
+function mockSpinner() {
+    const spinner = { start: jest.fn(() => spinner), succeed: jest.fn(), fail: jest.fn() };
+    ora.mockReturnValue(spinner);
+    return spinner;
+}
+
+describe('logger', () => {
+    it('redacts secrets', () => {
+        const error = jest.spyOn(console, 'error').mockImplementation(() => {});
+        logger.error('token=abc123');
+        expect(error.mock.calls[0].join(' ')).not.toContain('abc123');
+    });
+});
+
+describe('withSpinner', () => {
+    const { columns } = process.stderr;
+    afterEach(() => { process.stderr.columns = columns; });
+
+    it('reports success and returns the result', async () => {
+        const spinner = mockSpinner();
+        await expect(withSpinner(MESSAGES, async () => 42)).resolves.toBe(42);
+        expect(spinner.succeed).toHaveBeenCalledWith('Done');
     });
 
-    describe('info', () => {
-        it('should log info message', () => {
-            logger.info('Test info message');
-            expect(console.log).toHaveBeenCalledWith('ℹ', 'Test info message');
-        });
+    it('reports failure and rethrows', async () => {
+        const spinner = mockSpinner();
+        await expect(withSpinner(MESSAGES, async () => { throw new Error('boom'); })).rejects.toThrow('boom');
+        expect(spinner.fail).toHaveBeenCalledWith('Failed');
     });
 
-    describe('success', () => {
-        it('should log success message', () => {
-            logger.success('Test success message');
-            expect(console.log).toHaveBeenCalledWith('✓', 'Test success message');
-        });
-    });
-
-    describe('warning', () => {
-        it('should log warning message', () => {
-            logger.warning('Test warning message');
-            expect(console.log).toHaveBeenCalledWith('⚠', 'Test warning message');
-        });
-    });
-
-    describe('error', () => {
-        it('should log error message', () => {
-            logger.error('Test error message');
-            expect(console.error).toHaveBeenCalledWith('✗', 'Test error message');
-        });
-    });
-
-    describe('startSpinner', () => {
-        it('should start spinner with message', () => {
-            const spinner = logger.startSpinner('Test spinner');
-            expect(spinner).toBeDefined();
-        });
-    });
-
-    describe('stopSpinner', () => {
-        it('should stop spinner with success', () => {
-            logger.startSpinner('Test spinner');
-            logger.stopSpinner(true, 'Success message');
-            // Spinner methods are mocked, so we just verify they don't throw
-        });
-
-        it('should stop spinner with failure', () => {
-            logger.startSpinner('Test spinner');
-            logger.stopSpinner(false, 'Error message');
-            // Spinner methods are mocked, so we just verify they don't throw
-        });
-    });
-
-    describe('logStep', () => {
-        it('should log step with progress', () => {
-            logger.logStep(1, 3, 'Test step');
-            expect(console.log).toHaveBeenCalledWith('[1/3]', 'Test step');
-        });
-    });
-
-    describe('logCommand', () => {
-        it('should log command when isDevelopment is true', () => {
-            // Mock the logger's isDevelopment property
-            logger.isDevelopment = true;
-            logger.isQuiet = false;
-
-            logger.logCommand('npm install');
-
-            // Check for chalk styled output
-            expect(console.log).toHaveBeenCalledWith('$', 'npm install');
-        });
-
-        it('should not log command when not in development', () => {
-            jest.clearAllMocks();
-
-            // Mock the logger's isDevelopment property
-            logger.isDevelopment = false;
-            logger.isQuiet = false;
-
-            logger.logCommand('npm install');
-
-            // Should not have been called
-            expect(console.log).not.toHaveBeenCalled();
-        });
+    it('does not animate in a terminal that reports a width of 0', async () => {
+        mockSpinner();
+        process.stderr.columns = 0;
+        await withSpinner(MESSAGES, async () => {});
+        expect(ora).toHaveBeenLastCalledWith(expect.objectContaining({ isEnabled: false }));
     });
 });

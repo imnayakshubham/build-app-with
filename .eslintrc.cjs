@@ -12,7 +12,6 @@ module.exports = {
         sourceType: 'module'
     },
     rules: {
-        // Code quality
         'no-console': 'off',
         'no-debugger': 'error',
         'no-unused-vars': ['off', { argsIgnorePattern: '^_' }],
@@ -30,8 +29,6 @@ module.exports = {
         'use-isnan': 'error',
         'valid-typeof': 'error',
 
-        // Best practices
-        // 'curly': ['error', 'all'],
         'eqeqeq': ['error', 'always'],
         'no-eval': 'error',
         'no-implied-eval': 'error',
@@ -48,10 +45,6 @@ module.exports = {
         'prefer-arrow-callback': 'error',
         'prefer-template': 'error',
 
-        // Style
-        // 'indent': ['error', 2],
-        // 'quotes': ['error', 'single'],
-        // 'semi': ['error', 'always'],
         'comma-dangle': ['error', 'never'],
         'comma-spacing': ['error', { before: false, after: true }],
         'comma-style': ['error', 'last'],
@@ -65,7 +58,6 @@ module.exports = {
         'space-unary-ops': 'error',
         'spaced-comment': ['error', 'always'],
 
-        // ES6+
         'arrow-spacing': ['error', { before: true, after: true }],
         'constructor-super': 'error',
         'no-const-assign': 'error',

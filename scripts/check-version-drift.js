@@ -1,24 +1,10 @@
 #!/usr/bin/env node
-/**
- * Compare the pins in src/registry/versions.js against the npm registry.
- *
- * Run weekly in CI. Exits non-zero on a major-version drift or a deprecated
- * package — those are the cases that silently break generated projects.
- * Patch and minor drift are reported but do not fail the build.
- *
- *   node scripts/check-version-drift.js          # markdown table
- *   node scripts/check-version-drift.js --json   # machine readable
- *
- * This script is never imported from src/ — scaffolding must not make registry
- * calls at generation time.
- */
 
 import { PINS, SCAFFOLDERS, HOLDS } from '../src/registry/versions.js';
 
 const CONCURRENCY = 8;
 const TIMEOUT_MS = 10_000;
 
-/** Strip a range prefix: '^19.2.8' -> '19.2.8' */
 function bare(range) {
     return range.replace(/^[\^~><= ]+/, '');
 }
@@ -28,14 +14,6 @@ function parseSemver(v) {
     return { major, minor, patch };
 }
 
-/**
- * Fetch the latest published manifest for a package.
- *
- * The `/latest` endpoint returns a single version manifest (a few KB) rather
- * than the whole packument. The full document is megabytes and, for some
- * packages, takes tens of seconds to serve — well past any sane timeout.
- * This endpoint carries both the version and the deprecation notice.
- */
 async function fetchOnce(name) {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
@@ -56,7 +34,6 @@ async function fetchOnce(name) {
     }
 }
 
-/** One retry, so a single flaky response does not fail the weekly run. */
 async function fetchPackage(name) {
     const first = await fetchOnce(name);
     if (!first.error) return first;
@@ -77,7 +54,6 @@ function classify(name, pinned, result) {
     return 'ok';
 }
 
-/** Run an async mapper over items with a fixed concurrency. */
 async function mapLimit(items, limit, fn) {
     const results = new Array(items.length);
     let cursor = 0;
@@ -97,8 +73,6 @@ async function mapLimit(items, limit, fn) {
 async function main() {
     const asJson = process.argv.includes('--json');
 
-    // Scaffolder specs are pinned exactly ('create-vite@9.1.2'), so split them
-    // back into name and version to compare the same way as package pins.
     const targets = [
         ...Object.entries(PINS).map(([name, range]) => ({ name, pinned: range, kind: 'package' })),
         ...Object.values(SCAFFOLDERS).map((spec) => {
@@ -135,8 +109,8 @@ async function main() {
         console.log('| package | kind | pinned | latest | status |');
         console.log('|---|---|---|---|---|');
         for (const r of rows) {
-            if (r.status === 'ok') continue; // only report what needs attention
-            const note = r.status === 'held' ? ` (until ${HOLDS[r.name].until})` : '';
+            if (r.status === 'ok') continue;
+            const note = r.status === 'held' ? `: ${HOLDS[r.name]}` : '';
             console.log(
                 `| ${r.name} | ${r.kind} | ${r.pinned} | ${r.latest ?? r.error} | ${r.status}${note} |`
             );

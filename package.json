@@ -1,8 +1,7 @@
 {
   "name": "build-app-with",
   "version": "2.0.12",
-  "description": "🚀 Interactive CLI tool to quickly create modern web applications. Use with 'npx build-app-with my-app' or install globally. Choose from React (Next.js/Vite), Node.js backends (Express/Fastify), with built-in TypeScript, authentication, databases, and more.",
-  "main": "index.js",
+  "description": "🚀 Interactive CLI tool to quickly create modern web applications. Use with 'npx build-app-with my-app' or install globally. Choose from React (Next.js, Vite, Rsbuild) or Node.js backends (Express, Fastify), scaffolded by each framework's official CLI with TypeScript by default.",
   "type": "module",
   "bin": {
     "build-app-with": "bin/build-app-with.js"
@@ -22,6 +21,7 @@
     "build": "webpack --mode production",
     "prepublishOnly": "npm run build && npm run test:core && npm run lint",
     "test:core": "jest --testPathPattern=core",
+    "test:smoke": "node scripts/smoke-test.js",
     "check:drift": "node scripts/check-version-drift.js",
     "version:patch": "npm version patch && npm publish",
     "version:minor": "npm version minor && npm publish",
@@ -64,15 +64,12 @@
     "@babel/core": "^7.23.0",
     "@babel/plugin-transform-modules-commonjs": "^7.23.0",
     "@babel/preset-env": "^7.23.0",
-    "@types/jest": "^29.5.12",
     "babel-jest": "^29.7.0",
-    "babel-loader": "^10.0.0",
     "eslint": "^8.57.0",
     "jest": "^29.7.0",
     "prettier": "^3.2.5",
     "webpack": "^5.101.3",
-    "webpack-cli": "^6.0.1",
-    "webpack-node-externals": "^3.0.0"
+    "webpack-cli": "^6.0.1"
   },
   "engines": {
     "node": ">=20.19.0",
@@ -81,7 +78,6 @@
   "files": [
     "bin/",
     "dist/",
-    "index.js",
     "README.md",
     "LICENSE"
   ],

@@ -37,7 +37,7 @@ Examples of behavior that contributes to creating a positive environment include
 
 ### Prerequisites
 
-- Node.js (v18 or higher)
+- Node.js (v20.19 or higher)
 - npm, yarn, or pnpm
 - Git
 
@@ -101,11 +101,12 @@ npm run format
 # Test the CLI locally
 npm run dev
 
-# Test with a specific framework
-npm run dev -- --framework=express
+# Provide the project name
+npm run dev -- test-app
 
-# Test with custom options
-npm run dev -- --project-name=test-app --framework=nextjs
+# Generate, install and build real projects (needs network)
+npm run test:smoke
+npm run test:smoke -- express
 ```
 
 ## 📁 Project Structure
@@ -113,17 +114,16 @@ npm run dev -- --project-name=test-app --framework=nextjs
 ```
 src/
 ├── core/                    # Core utilities and shared logic
-│   ├── logger.js           # Centralized logging
-│   ├── error-handler.js    # Error handling utilities
-│   └── package-manager.js  # Package management utilities
-├── generators/             # Framework-specific generators
+│   └── logger.js           # Centralized logging
+├── generators/             # Run each official CLI, then add selections
+│   ├── overlay-dependencies.js # Maps answers to packages
 │   ├── nextjs/            # Next.js generator
 │   ├── vite/              # Vite + React generator
+│   ├── rsbuild/           # Rsbuild + React generator
 │   ├── express/           # Express.js generator
 │   └── fastify/           # Fastify generator
-├── templates/             # Code templates and boilerplates
-├── config/                # Configuration files
-├── types/                 # Type definitions and constants
+├── constants/             # Presets and feature packages
+├── registry/              # Every pinned version
 ├── utils/                 # Utility functions
 └── prompts/               # CLI prompts and questions
 ```
@@ -233,7 +233,7 @@ What actually happens
 
 ## Environment
 - OS: [e.g., macOS, Windows, Linux]
-- Node.js version: [e.g., 18.0.0]
+- Node.js version: [e.g., 22.12.0]
 - CLI version: [e.g., 2.0.0]
 
 ## Additional Context
